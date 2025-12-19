@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-経費計上アプリ（Expense App）v2.0
+経費計上アプリ（Expense App）v2.2
 - モダンUIデザイン
 - 消費税選択（10%/8%/非課税/不課税）
-- インボイス番号入力
+- インボイス番号入力（13桁のみ、Tは自動付与）
 - 勘定科目選択対応
+- データ一覧は別ウィンドウで表示
+- CSV/PDF出力対応
 """
 
 import tkinter as tk
@@ -20,34 +22,55 @@ try:
 except:
     pass
 
+# PDF出力用（オプション）
+try:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    # 日本語フォント登録
+    font_path = "C:/Windows/Fonts/msgothic.ttc"
+    if os.path.exists(font_path):
+        pdfmetrics.registerFont(TTFont('MSGothic', font_path))
+        PDF_AVAILABLE = True
+        PDF_FONT = 'MSGothic'
+    else:
+        PDF_AVAILABLE = False
+        PDF_FONT = 'Helvetica'
+except ImportError:
+    PDF_AVAILABLE = False
+    PDF_FONT = 'Helvetica'
+
 
 class KeihiApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("経費計上アプリ v2.0")
-        self.root.geometry("1300x800")
-        self.root.minsize(1100, 700)
+        self.root.title("経費計上アプリ v2.2")
+        self.root.geometry("550x650")
+        self.root.minsize(500, 600)
 
         # カラースキーム
         self.colors = {
-            'primary': '#4F46E5',       # メインの青紫
-            'primary_hover': '#4338CA', # ホバー時
-            'secondary': '#10B981',     # 成功の緑
+            'primary': '#4F46E5',
+            'primary_hover': '#4338CA',
+            'secondary': '#10B981',
             'secondary_hover': '#059669',
-            'danger': '#EF4444',        # エラー・削除の赤
+            'danger': '#EF4444',
             'danger_hover': '#DC2626',
-            'warning': '#F59E0B',       # 警告のオレンジ
-            'bg_card': '#FFFFFF',       # カード背景
-            'bg_light': '#F9FAFB',      # 薄い背景
-            'bg_window': '#E8EEF4',     # ウィンドウ背景
-            'text_dark': '#1F2937',     # メインテキスト
-            'text_medium': '#6B7280',   # サブテキスト
-            'text_light': '#9CA3AF',    # 薄いテキスト
-            'border': '#E5E7EB',        # ボーダー
-            'accent': '#818CF8',        # アクセント
+            'warning': '#F59E0B',
+            'bg_card': '#FFFFFF',
+            'bg_light': '#F9FAFB',
+            'bg_window': '#E8EEF4',
+            'text_dark': '#1F2937',
+            'text_medium': '#6B7280',
+            'text_light': '#9CA3AF',
+            'border': '#E5E7EB',
+            'accent': '#818CF8',
         }
 
-        # ウィンドウ背景色設定
         self.root.configure(bg=self.colors['bg_window'])
 
         # データ保存先
@@ -55,9 +78,11 @@ class KeihiApp:
         self.export_dir = "exports"
         self.csv_file = os.path.join(self.data_dir, "keihi_log.csv")
 
-        # ディレクトリ作成
         os.makedirs(self.data_dir, exist_ok=True)
         os.makedirs(self.export_dir, exist_ok=True)
+
+        # 内部データリスト
+        self.data_list = []
 
         # 勘定科目リスト
         self.account_items = [
@@ -67,13 +92,8 @@ class KeihiApp:
             "支払手数料", "雑費"
         ]
 
-        # 消費税区分
         self.tax_options = ["10%", "8%", "非課税", "不課税"]
-
-        # プロジェクトリスト
         self.projects = ["プロジェクトA", "プロジェクトB", "プロジェクトC", "その他"]
-
-        # 種別リスト
         self.categories = ["交通費", "宿泊費", "飲食費", "備品", "通信", "その他"]
 
         self.setup_styles()
@@ -86,18 +106,13 @@ class KeihiApp:
         self.style = ttk.Style()
         self.style.theme_use('clam')
 
-        # フォント設定
         default_font = ('Yu Gothic UI', 10)
         heading_font = ('Yu Gothic UI', 12, 'bold')
         large_font = ('Yu Gothic UI', 11)
 
-        # フレームスタイル
-        self.style.configure('Card.TFrame',
-                             background=self.colors['bg_card'])
-        self.style.configure('Window.TFrame',
-                             background=self.colors['bg_window'])
+        self.style.configure('Card.TFrame', background=self.colors['bg_card'])
+        self.style.configure('Window.TFrame', background=self.colors['bg_window'])
 
-        # ラベルスタイル
         self.style.configure('TLabel',
                              background=self.colors['bg_card'],
                              foreground=self.colors['text_dark'],
@@ -106,72 +121,48 @@ class KeihiApp:
                              background=self.colors['bg_card'],
                              foreground=self.colors['text_dark'],
                              font=heading_font)
-        self.style.configure('Window.TLabel',
-                             background=self.colors['bg_window'],
-                             foreground=self.colors['text_dark'],
-                             font=default_font)
         self.style.configure('Status.TLabel',
                              background=self.colors['bg_light'],
                              foreground=self.colors['text_medium'],
                              font=default_font,
                              padding=(10, 5))
 
-        # LabelFrameスタイル
         self.style.configure('Card.TLabelframe',
                              background=self.colors['bg_card'],
-                             foreground=self.colors['text_dark'],
                              font=heading_font)
         self.style.configure('Card.TLabelframe.Label',
                              background=self.colors['bg_card'],
                              foreground=self.colors['primary'],
                              font=heading_font)
 
-        # ボタンスタイル - Primary
         self.style.configure('Primary.TButton',
                              background=self.colors['primary'],
                              foreground='white',
                              font=large_font,
                              padding=(20, 10))
         self.style.map('Primary.TButton',
-                       background=[('active', self.colors['primary_hover']),
-                                   ('pressed', self.colors['primary_hover'])])
+                       background=[('active', self.colors['primary_hover'])])
 
-        # ボタンスタイル - Success
         self.style.configure('Success.TButton',
                              background=self.colors['secondary'],
                              foreground='white',
                              font=large_font,
                              padding=(15, 8))
         self.style.map('Success.TButton',
-                       background=[('active', self.colors['secondary_hover']),
-                                   ('pressed', self.colors['secondary_hover'])])
+                       background=[('active', self.colors['secondary_hover'])])
 
-        # ボタンスタイル - Danger
         self.style.configure('Danger.TButton',
                              background=self.colors['danger'],
                              foreground='white',
                              font=default_font,
                              padding=(10, 5))
         self.style.map('Danger.TButton',
-                       background=[('active', self.colors['danger_hover']),
-                                   ('pressed', self.colors['danger_hover'])])
+                       background=[('active', self.colors['danger_hover'])])
 
-        # ボタンスタイル - Default
-        self.style.configure('TButton',
-                             font=default_font,
-                             padding=(10, 5))
+        self.style.configure('TButton', font=default_font, padding=(10, 5))
+        self.style.configure('TEntry', font=default_font, padding=5)
+        self.style.configure('TCombobox', font=default_font, padding=5)
 
-        # Entryスタイル
-        self.style.configure('TEntry',
-                             font=default_font,
-                             padding=5)
-
-        # Comboboxスタイル
-        self.style.configure('TCombobox',
-                             font=default_font,
-                             padding=5)
-
-        # Treeviewスタイル
         self.style.configure('Treeview',
                              font=default_font,
                              rowheight=28,
@@ -200,8 +191,17 @@ class KeihiApp:
         menubar.add_cascade(label="ファイル", menu=file_menu)
         file_menu.add_command(label="CSV読み込み...", command=self.import_csv)
         file_menu.add_command(label="全データをCSV出力...", command=self.export_all_csv)
+        file_menu.add_command(label="全データをPDF出力...", command=self.export_all_pdf)
         file_menu.add_separator()
         file_menu.add_command(label="終了", command=self.root.quit)
+
+        # 表示メニュー
+        view_menu = tk.Menu(menubar, tearoff=0,
+                            bg=self.colors['bg_card'],
+                            fg=self.colors['text_dark'],
+                            font=('Yu Gothic UI', 10))
+        menubar.add_cascade(label="表示", menu=view_menu)
+        view_menu.add_command(label="登録データ一覧...", command=self.show_data_list_window)
 
         # 編集メニュー
         edit_menu = tk.Menu(menubar, tearoff=0,
@@ -209,7 +209,6 @@ class KeihiApp:
                             fg=self.colors['text_dark'],
                             font=('Yu Gothic UI', 10))
         menubar.add_cascade(label="編集", menu=edit_menu)
-        edit_menu.add_command(label="選択行を削除", command=self.delete_selected)
         edit_menu.add_command(label="全データをリセット", command=self.reset_all)
 
         # 出力メニュー
@@ -218,8 +217,8 @@ class KeihiApp:
                               fg=self.colors['text_dark'],
                               font=('Yu Gothic UI', 10))
         menubar.add_cascade(label="出力", menu=export_menu)
-        export_menu.add_command(label="月別CSV出力...", command=self.show_month_export_dialog)
-        export_menu.add_command(label="プロジェクト別CSV出力...", command=self.show_project_export_dialog)
+        export_menu.add_command(label="月別出力...", command=self.show_month_export_dialog)
+        export_menu.add_command(label="プロジェクト別出力...", command=self.show_project_export_dialog)
 
         # ヘルプメニュー
         help_menu = tk.Menu(menubar, tearoff=0,
@@ -233,53 +232,25 @@ class KeihiApp:
 
     def create_widgets(self):
         """ウィジェットの作成"""
-        # メインコンテナ
         main_container = ttk.Frame(self.root, style='Window.TFrame', padding=15)
         main_container.pack(fill=tk.BOTH, expand=True)
 
-        # ヘッダー
         self.create_header(main_container)
-
-        # コンテンツエリア（左右分割）
-        content_frame = ttk.Frame(main_container, style='Window.TFrame')
-        content_frame.pack(fill=tk.BOTH, expand=True, pady=(15, 0))
-
-        # 左側：入力エリア
-        left_frame = ttk.Frame(content_frame, style='Window.TFrame')
-        left_frame.pack(side=tk.LEFT, fill=tk.BOTH, padx=(0, 10))
-
-        self.create_input_section(left_frame)
-        self.create_summary_section(left_frame)
-
-        # 右側：データ一覧
-        right_frame = ttk.Frame(content_frame, style='Window.TFrame')
-        right_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        self.create_data_list_section(right_frame)
-
-        # ステータスバー
+        self.create_input_section(main_container)
+        self.create_summary_section(main_container)
         self.create_status_bar()
 
     def create_header(self, parent):
         """ヘッダーの作成"""
         header_frame = ttk.Frame(parent, style='Card.TFrame', padding=15)
-        header_frame.pack(fill=tk.X)
+        header_frame.pack(fill=tk.X, pady=(0, 15))
 
-        # タイトル
         title_label = ttk.Label(header_frame,
                                 text="経費計上アプリ",
                                 style='Heading.TLabel',
                                 font=('Yu Gothic UI', 18, 'bold'))
         title_label.pack(side=tk.LEFT)
 
-        # サブタイトル
-        subtitle_label = ttk.Label(header_frame,
-                                   text="プロジェクト別経費管理・インボイス対応",
-                                   style='TLabel',
-                                   foreground=self.colors['text_medium'])
-        subtitle_label.pack(side=tk.LEFT, padx=(15, 0))
-
-        # 日付表示
         date_label = ttk.Label(header_frame,
                                text=f"{datetime.now().strftime('%Y年%m月%d日')}",
                                style='TLabel')
@@ -293,7 +264,6 @@ class KeihiApp:
                                      padding=15)
         input_frame.pack(fill=tk.X, pady=(0, 10))
 
-        # グリッドレイアウト用の内部フレーム
         grid_frame = ttk.Frame(input_frame, style='Card.TFrame')
         grid_frame.pack(fill=tk.X)
 
@@ -308,7 +278,7 @@ class KeihiApp:
         ttk.Label(grid_frame, text="プロジェクト:", style='TLabel').grid(row=row, column=2, sticky=tk.W, pady=5)
         self.project_var = tk.StringVar()
         self.project_combo = ttk.Combobox(grid_frame, textvariable=self.project_var,
-                                          values=self.projects, width=18, state="readonly")
+                                          values=self.projects, width=15, state="readonly")
         self.project_combo.grid(row=row, column=3, sticky=tk.W, pady=5)
         self.project_combo.current(0)
 
@@ -323,7 +293,7 @@ class KeihiApp:
         ttk.Label(grid_frame, text="勘定科目:", style='TLabel').grid(row=row, column=2, sticky=tk.W, pady=5)
         self.account_var = tk.StringVar()
         self.account_combo = ttk.Combobox(grid_frame, textvariable=self.account_var,
-                                          values=self.account_items, width=18, state="readonly")
+                                          values=self.account_items, width=15, state="readonly")
         self.account_combo.grid(row=row, column=3, sticky=tk.W, pady=5)
         self.account_combo.current(0)
 
@@ -339,10 +309,8 @@ class KeihiApp:
 
         ttk.Label(grid_frame, text="内容:", style='TLabel').grid(row=row, column=2, sticky=tk.W, pady=5)
         self.content_var = tk.StringVar()
-        self.content_entry = ttk.Entry(grid_frame, textvariable=self.content_var, width=20)
+        self.content_entry = ttk.Entry(grid_frame, textvariable=self.content_var, width=17)
         self.content_entry.grid(row=row, column=3, sticky=tk.W, pady=5)
-
-        row += 1
 
         # 金額セクション
         amount_frame = ttk.LabelFrame(input_frame,
@@ -354,7 +322,6 @@ class KeihiApp:
         amount_grid = ttk.Frame(amount_frame, style='Card.TFrame')
         amount_grid.pack(fill=tk.X)
 
-        # 金額(税抜) & 消費税区分
         ttk.Label(amount_grid, text="金額(税抜):", style='TLabel').grid(row=0, column=0, sticky=tk.W, pady=5)
         self.amount_var = tk.StringVar()
         self.amount_entry = ttk.Entry(amount_grid, textvariable=self.amount_var, width=12)
@@ -369,7 +336,6 @@ class KeihiApp:
         self.tax_combo.current(0)
         self.tax_combo.bind("<<ComboboxSelected>>", self.update_tax_amount)
 
-        # 消費税額 & 税込金額（自動計算表示）
         ttk.Label(amount_grid, text="消費税額:", style='TLabel').grid(row=1, column=0, sticky=tk.W, pady=5)
         self.tax_amount_var = tk.StringVar(value="0")
         tax_amount_display = ttk.Label(amount_grid, textvariable=self.tax_amount_var,
@@ -389,9 +355,7 @@ class KeihiApp:
                                   background=self.colors['bg_light'],
                                   relief='sunken', anchor='e')
         total_display.grid(row=1, column=4, sticky=tk.W, pady=5)
-        ttk.Label(amount_grid, text="円", style='TLabel').grid(row=1, column=5, sticky=tk.W, padx=(5, 0), pady=5)
 
-        # 金額入力時に自動計算
         self.amount_var.trace_add("write", lambda *args: self.update_tax_amount())
 
         # インボイスセクション
@@ -413,15 +377,26 @@ class KeihiApp:
         self.invoice_type_combo.current(0)
 
         ttk.Label(invoice_grid, text="インボイス番号:", style='TLabel').grid(row=0, column=2, sticky=tk.W, pady=5)
+
+        # T + 番号入力欄
+        invoice_num_frame = ttk.Frame(invoice_grid, style='Card.TFrame')
+        invoice_num_frame.grid(row=0, column=3, sticky=tk.W, pady=5)
+
+        ttk.Label(invoice_num_frame, text="T", style='TLabel',
+                  font=('Yu Gothic UI', 10, 'bold')).pack(side=tk.LEFT)
         self.invoice_num_var = tk.StringVar()
-        self.invoice_entry = ttk.Entry(invoice_grid, textvariable=self.invoice_num_var, width=18)
-        self.invoice_entry.grid(row=0, column=3, sticky=tk.W, pady=5)
-        ttk.Label(invoice_grid, text="(T+13桁)", style='TLabel',
+        self.invoice_entry = ttk.Entry(invoice_num_frame, textvariable=self.invoice_num_var, width=15)
+        self.invoice_entry.pack(side=tk.LEFT, padx=(2, 0))
+
+        ttk.Label(invoice_grid, text="(13桁)", style='TLabel',
                   foreground=self.colors['text_light']).grid(row=0, column=4, sticky=tk.W, padx=(5, 0), pady=5)
 
-        # 登録ボタン
+        # ボタン
         btn_frame = ttk.Frame(input_frame, style='Card.TFrame')
         btn_frame.pack(fill=tk.X, pady=(15, 0))
+
+        ttk.Button(btn_frame, text="登録データ一覧",
+                   command=self.show_data_list_window).pack(side=tk.LEFT)
 
         register_btn = ttk.Button(btn_frame, text="登録",
                                   command=self.register_expense,
@@ -440,7 +415,6 @@ class KeihiApp:
                                        padding=15)
         summary_frame.pack(fill=tk.X, pady=(0, 10))
 
-        # 集計表示
         self.total_count_var = tk.StringVar(value="0")
         self.total_sum_var = tk.StringVar(value="0")
 
@@ -457,55 +431,6 @@ class KeihiApp:
                   foreground=self.colors['secondary']).grid(row=1, column=1, sticky=tk.W, padx=(10, 5), pady=3)
         ttk.Label(grid, text="円", style='TLabel').grid(row=1, column=2, sticky=tk.W, pady=3)
 
-    def create_data_list_section(self, parent):
-        """データ一覧セクションの作成"""
-        list_frame = ttk.LabelFrame(parent,
-                                    text=" 登録データ一覧",
-                                    style='Card.TLabelframe',
-                                    padding=15)
-        list_frame.pack(fill=tk.BOTH, expand=True)
-
-        # ツールバー
-        toolbar = ttk.Frame(list_frame, style='Card.TFrame')
-        toolbar.pack(fill=tk.X, pady=(0, 10))
-
-        ttk.Button(toolbar, text="選択削除",
-                   command=self.delete_selected,
-                   style='Danger.TButton').pack(side=tk.LEFT)
-
-        ttk.Button(toolbar, text="月別出力",
-                   command=self.show_month_export_dialog).pack(side=tk.RIGHT)
-        ttk.Button(toolbar, text="プロジェクト別出力",
-                   command=self.show_project_export_dialog).pack(side=tk.RIGHT, padx=(0, 10))
-
-        # Treeview
-        columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
-                   "税抜金額", "税区分", "消費税", "税込金額", "インボイス区分", "番号")
-
-        tree_container = ttk.Frame(list_frame, style='Card.TFrame')
-        tree_container.pack(fill=tk.BOTH, expand=True)
-
-        self.tree = ttk.Treeview(tree_container, columns=columns, show="headings", height=18)
-
-        # カラム設定
-        col_widths = [90, 110, 70, 90, 60, 120, 80, 60, 70, 90, 90, 110]
-        for col, width in zip(columns, col_widths):
-            self.tree.heading(col, text=col)
-            self.tree.column(col, width=width, anchor=tk.CENTER if col != "内容" else tk.W)
-
-        # スクロールバー
-        v_scroll = ttk.Scrollbar(tree_container, orient=tk.VERTICAL, command=self.tree.yview)
-        h_scroll = ttk.Scrollbar(tree_container, orient=tk.HORIZONTAL, command=self.tree.xview)
-        self.tree.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
-
-        # グリッド配置
-        self.tree.grid(row=0, column=0, sticky='nsew')
-        v_scroll.grid(row=0, column=1, sticky='ns')
-        h_scroll.grid(row=1, column=0, sticky='ew')
-
-        tree_container.grid_rowconfigure(0, weight=1)
-        tree_container.grid_columnconfigure(0, weight=1)
-
     def create_status_bar(self):
         """ステータスバーの作成"""
         self.status_var = tk.StringVar(value="準備完了")
@@ -513,7 +438,60 @@ class KeihiApp:
                                style='Status.TLabel', anchor=tk.W)
         status_bar.pack(side=tk.BOTTOM, fill=tk.X)
 
-    # ========== 機能メソッド ==========
+    def show_data_list_window(self):
+        """データ一覧ウィンドウを表示"""
+        list_window = tk.Toplevel(self.root)
+        list_window.title("登録データ一覧")
+        list_window.geometry("1200x500")
+        list_window.transient(self.root)
+
+        toolbar = ttk.Frame(list_window, padding=10)
+        toolbar.pack(fill=tk.X)
+
+        ttk.Button(toolbar, text="選択削除",
+                   command=lambda: self.delete_selected(tree, list_window),
+                   style='Danger.TButton').pack(side=tk.LEFT)
+
+        ttk.Button(toolbar, text="更新",
+                   command=lambda: self.refresh_tree(tree)).pack(side=tk.LEFT, padx=(10, 0))
+
+        ttk.Button(toolbar, text="PDF出力",
+                   command=self.export_all_pdf).pack(side=tk.RIGHT)
+        ttk.Button(toolbar, text="CSV出力",
+                   command=self.export_all_csv).pack(side=tk.RIGHT, padx=(0, 10))
+
+        columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
+                   "税抜金額", "税区分", "消費税", "税込金額", "インボイス区分", "番号")
+
+        tree_container = ttk.Frame(list_window)
+        tree_container.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+
+        tree = ttk.Treeview(tree_container, columns=columns, show="headings", height=18)
+
+        col_widths = [90, 110, 70, 90, 60, 150, 80, 60, 70, 90, 100, 140]
+        for col, width in zip(columns, col_widths):
+            tree.heading(col, text=col)
+            tree.column(col, width=width, anchor=tk.CENTER if col != "内容" else tk.W)
+
+        v_scroll = ttk.Scrollbar(tree_container, orient=tk.VERTICAL, command=tree.yview)
+        h_scroll = ttk.Scrollbar(tree_container, orient=tk.HORIZONTAL, command=tree.xview)
+        tree.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
+
+        tree.grid(row=0, column=0, sticky='nsew')
+        v_scroll.grid(row=0, column=1, sticky='ns')
+        h_scroll.grid(row=1, column=0, sticky='ew')
+
+        tree_container.grid_rowconfigure(0, weight=1)
+        tree_container.grid_columnconfigure(0, weight=1)
+
+        self.refresh_tree(tree)
+
+    def refresh_tree(self, tree):
+        """Treeviewを更新"""
+        for item in tree.get_children():
+            tree.delete(item)
+        for data in self.data_list:
+            tree.insert("", tk.END, values=tuple(data.values()))
 
     def update_tax_amount(self, event=None):
         """消費税額と税込金額を自動計算"""
@@ -560,6 +538,16 @@ class KeihiApp:
             messagebox.showwarning("入力エラー", "金額は数値で入力してください")
             return
 
+        invoice_num = self.invoice_num_var.get().strip()
+        if invoice_num:
+            invoice_num = ''.join(filter(str.isdigit, invoice_num))
+            if len(invoice_num) != 13:
+                messagebox.showwarning("入力エラー", "インボイス番号は13桁で入力してください")
+                return
+            invoice_num = f"T{invoice_num}"
+        else:
+            invoice_num = ""
+
         tax_type = self.tax_var.get()
         if tax_type == "10%":
             tax = int(amount * 0.10)
@@ -581,11 +569,11 @@ class KeihiApp:
             "消費税額": tax,
             "税込金額": total,
             "インボイス区分": self.invoice_type_var.get(),
-            "インボイス番号": self.invoice_num_var.get()
+            "インボイス番号": invoice_num
         }
 
+        self.data_list.insert(0, data)
         self.save_to_csv(data)
-        self.tree.insert("", 0, values=tuple(data.values()))
         self.clear_form()
         self.update_summary()
         self.status_var.set(f"登録完了: {data['内容']} - {total:,}円")
@@ -601,6 +589,7 @@ class KeihiApp:
 
     def load_data(self):
         """CSVからデータを読み込み"""
+        self.data_list = []
         if not os.path.exists(self.csv_file):
             return
 
@@ -608,72 +597,194 @@ class KeihiApp:
             with open(self.csv_file, "r", encoding="utf-8-sig") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
-                    self.tree.insert("", tk.END, values=tuple(row.values()))
+                    self.data_list.append(row)
             self.update_summary()
-            self.status_var.set(f"データ読み込み完了: {len(self.tree.get_children())}件")
+            self.status_var.set(f"データ読み込み完了: {len(self.data_list)}件")
         except Exception as e:
             messagebox.showerror("エラー", f"データ読み込みエラー: {e}")
 
     def update_summary(self):
         """集計情報を更新"""
-        items = self.tree.get_children()
-        count = len(items)
+        count = len(self.data_list)
         total = 0
-        for item in items:
-            values = self.tree.item(item)["values"]
+        for data in self.data_list:
             try:
-                total += int(str(values[9]).replace(",", ""))
+                total += int(str(data.get("税込金額", 0)).replace(",", ""))
             except:
                 pass
         self.total_count_var.set(f"{count:,}")
         self.total_sum_var.set(f"{total:,}")
 
-    def delete_selected(self):
+    def delete_selected(self, tree, window):
         """選択行を削除"""
-        selected = self.tree.selection()
+        selected = tree.selection()
         if not selected:
             messagebox.showwarning("選択エラー", "削除する行を選択してください")
             return
 
         if messagebox.askyesno("確認", f"{len(selected)}件のデータを削除しますか？"):
+            indices_to_delete = []
             for item in selected:
-                self.tree.delete(item)
+                idx = tree.index(item)
+                indices_to_delete.append(idx)
+
+            for idx in sorted(indices_to_delete, reverse=True):
+                del self.data_list[idx]
+
             self.save_all_data()
+            self.refresh_tree(tree)
             self.update_summary()
             self.status_var.set(f"{len(selected)}件削除しました")
 
     def reset_all(self):
         """全データをリセット"""
         if messagebox.askyesno("確認", "全てのデータを削除しますか？\nこの操作は取り消せません。"):
-            for item in self.tree.get_children():
-                self.tree.delete(item)
+            self.data_list = []
             if os.path.exists(self.csv_file):
                 os.remove(self.csv_file)
             self.update_summary()
             self.status_var.set("全データをリセットしました")
 
     def save_all_data(self):
-        """現在の表示データを全てCSVに保存"""
+        """現在のデータを全てCSVに保存"""
         columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
                    "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
-        data_list = []
-        for item in self.tree.get_children():
-            values = self.tree.item(item)["values"]
-            data_list.append(dict(zip(columns, values)))
 
         with open(self.csv_file, "w", newline="", encoding="utf-8-sig") as f:
-            if data_list:
-                writer = csv.DictWriter(f, fieldnames=columns)
-                writer.writeheader()
-                writer.writerows(data_list)
+            writer = csv.DictWriter(f, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(self.data_list)
+
+    # ========== PDF出力機能 ==========
+
+    def generate_pdf(self, filepath, data_list, title="経費一覧"):
+        """PDFを生成"""
+        if not PDF_AVAILABLE:
+            messagebox.showerror("エラー", "PDF出力にはreportlabが必要です。\n\npip install reportlab\n\nを実行してください。")
+            return False
+
+        try:
+            doc = SimpleDocTemplate(filepath, pagesize=landscape(A4),
+                                    leftMargin=15*mm, rightMargin=15*mm,
+                                    topMargin=15*mm, bottomMargin=15*mm)
+            elements = []
+
+            # タイトル
+            title_style = ParagraphStyle(
+                'Title',
+                fontName=PDF_FONT,
+                fontSize=16,
+                alignment=1,
+                spaceAfter=10*mm
+            )
+            elements.append(Paragraph(title, title_style))
+
+            # 出力日時
+            date_style = ParagraphStyle(
+                'Date',
+                fontName=PDF_FONT,
+                fontSize=10,
+                alignment=2,
+                spaceAfter=5*mm
+            )
+            elements.append(Paragraph(f"出力日: {datetime.now().strftime('%Y年%m月%d日 %H:%M')}", date_style))
+
+            # データがない場合
+            if not data_list:
+                no_data_style = ParagraphStyle('NoData', fontName=PDF_FONT, fontSize=12, alignment=1)
+                elements.append(Paragraph("データがありません", no_data_style))
+                doc.build(elements)
+                return True
+
+            # テーブルデータ
+            headers = ["日付", "PJ", "使用者", "科目", "種別", "内容", "税抜", "税区分", "税額", "税込", "Invoice"]
+            table_data = [headers]
+
+            total_amount = 0
+            for d in data_list:
+                row = [
+                    str(d.get("日付", ""))[:10],
+                    str(d.get("プロジェクト", ""))[:8],
+                    str(d.get("使用者", ""))[:6],
+                    str(d.get("勘定科目", ""))[:6],
+                    str(d.get("種別", ""))[:4],
+                    str(d.get("内容", ""))[:12],
+                    f"{int(str(d.get('税抜金額', 0)).replace(',', '')):,}",
+                    str(d.get("消費税区分", "")),
+                    f"{int(str(d.get('消費税額', 0)).replace(',', '')):,}",
+                    f"{int(str(d.get('税込金額', 0)).replace(',', '')):,}",
+                    str(d.get("インボイス番号", ""))[:15]
+                ]
+                table_data.append(row)
+                try:
+                    total_amount += int(str(d.get("税込金額", 0)).replace(",", ""))
+                except:
+                    pass
+
+            # 合計行
+            table_data.append(["", "", "", "", "", "合計", "", "", "", f"{total_amount:,}", ""])
+
+            # テーブル作成
+            col_widths = [22*mm, 20*mm, 18*mm, 18*mm, 14*mm, 35*mm, 22*mm, 18*mm, 18*mm, 25*mm, 38*mm]
+            table = Table(table_data, colWidths=col_widths)
+
+            table.setStyle(TableStyle([
+                ('FONTNAME', (0, 0), (-1, -1), PDF_FONT),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4F46E5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('ALIGN', (5, 1), (5, -1), 'LEFT'),
+                ('ALIGN', (6, 1), (6, -1), 'RIGHT'),
+                ('ALIGN', (8, 1), (8, -1), 'RIGHT'),
+                ('ALIGN', (9, 1), (9, -1), 'RIGHT'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+                ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#E8EEF4')),
+                ('FONTNAME', (0, -1), (-1, -1), PDF_FONT),
+                ('FONTSIZE', (0, -1), (-1, -1), 9),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#F9FAFB')]),
+            ]))
+
+            elements.append(table)
+            elements.append(Spacer(1, 10*mm))
+
+            # 件数
+            count_style = ParagraphStyle('Count', fontName=PDF_FONT, fontSize=10, alignment=2)
+            elements.append(Paragraph(f"合計: {len(data_list)}件 / {total_amount:,}円", count_style))
+
+            doc.build(elements)
+            return True
+
+        except Exception as e:
+            messagebox.showerror("エラー", f"PDF生成エラー: {e}")
+            return False
+
+    def export_all_pdf(self):
+        """全データをPDF出力"""
+        if not self.data_list:
+            messagebox.showinfo("情報", "出力するデータがありません")
+            return
+
+        filepath = filedialog.asksaveasfilename(
+            defaultextension=".pdf",
+            filetypes=[("PDF files", "*.pdf")],
+            initialfilename=f"keihi_all_{datetime.now().strftime('%Y%m%d')}.pdf"
+        )
+        if not filepath:
+            return
+
+        if self.generate_pdf(filepath, self.data_list, "経費一覧（全データ）"):
+            self.status_var.set(f"PDF出力完了: {len(self.data_list)}件")
+            messagebox.showinfo("出力完了", f"{filepath}\n{len(self.data_list)}件出力しました")
 
     # ========== エクスポート機能 ==========
 
     def show_month_export_dialog(self):
         """月別出力ダイアログ"""
         dialog = tk.Toplevel(self.root)
-        dialog.title("月別CSV出力")
-        dialog.geometry("300x150")
+        dialog.title("月別出力")
+        dialog.geometry("320x200")
         dialog.transient(self.root)
         dialog.grab_set()
 
@@ -685,18 +796,25 @@ class KeihiApp:
         month_combo.pack(pady=5)
         month_combo.current(datetime.now().month - 1)
 
-        def do_export():
-            self.export_by_month(month_var.get())
+        btn_frame = ttk.Frame(dialog)
+        btn_frame.pack(pady=15)
+
+        def do_csv():
+            self.export_by_month(month_var.get(), "csv")
             dialog.destroy()
 
-        ttk.Button(dialog, text="出力", command=do_export,
-                   style='Primary.TButton').pack(pady=15)
+        def do_pdf():
+            self.export_by_month(month_var.get(), "pdf")
+            dialog.destroy()
+
+        ttk.Button(btn_frame, text="CSV出力", command=do_csv).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="PDF出力", command=do_pdf, style='Primary.TButton').pack(side=tk.LEFT, padx=5)
 
     def show_project_export_dialog(self):
         """プロジェクト別出力ダイアログ"""
         dialog = tk.Toplevel(self.root)
-        dialog.title("プロジェクト別CSV出力")
-        dialog.geometry("300x150")
+        dialog.title("プロジェクト別出力")
+        dialog.geometry("320x200")
         dialog.transient(self.root)
         dialog.grab_set()
 
@@ -708,65 +826,82 @@ class KeihiApp:
         project_combo.pack(pady=5)
         project_combo.current(0)
 
-        def do_export():
-            self.export_by_project(project_var.get())
+        btn_frame = ttk.Frame(dialog)
+        btn_frame.pack(pady=15)
+
+        def do_csv():
+            self.export_by_project(project_var.get(), "csv")
             dialog.destroy()
 
-        ttk.Button(dialog, text="出力", command=do_export,
-                   style='Primary.TButton').pack(pady=15)
+        def do_pdf():
+            self.export_by_project(project_var.get(), "pdf")
+            dialog.destroy()
 
-    def export_by_month(self, month_str):
-        """月別CSV出力"""
+        ttk.Button(btn_frame, text="CSV出力", command=do_csv).pack(side=tk.LEFT, padx=5)
+        ttk.Button(btn_frame, text="PDF出力", command=do_pdf, style='Primary.TButton').pack(side=tk.LEFT, padx=5)
+
+    def export_by_month(self, month_str, format_type="csv"):
+        """月別出力"""
         month = month_str.replace("月", "")
         month_pattern = f"-{int(month):02d}-"
 
-        columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
-                   "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
-        export_data = []
-        for item in self.tree.get_children():
-            values = self.tree.item(item)["values"]
-            if month_pattern in str(values[0]):
-                export_data.append(dict(zip(columns, values)))
+        export_data = [d for d in self.data_list if month_pattern in str(d.get("日付", ""))]
 
         if not export_data:
             messagebox.showinfo("情報", f"{month}月のデータがありません")
             return
 
-        filename = os.path.join(self.export_dir, f"keihi_{datetime.now().year}_{int(month):02d}.csv")
-        with open(filename, "w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(export_data)
+        base_filename = f"keihi_{datetime.now().year}_{int(month):02d}"
 
-        self.status_var.set(f"出力完了: {filename} ({len(export_data)}件)")
-        messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
+        if format_type == "pdf":
+            filename = os.path.join(self.export_dir, f"{base_filename}.pdf")
+            if self.generate_pdf(filename, export_data, f"経費一覧（{month}月）"):
+                self.status_var.set(f"PDF出力完了: {filename} ({len(export_data)}件)")
+                messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
+        else:
+            filename = os.path.join(self.export_dir, f"{base_filename}.csv")
+            columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
+                       "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
+            with open(filename, "w", newline="", encoding="utf-8-sig") as f:
+                writer = csv.DictWriter(f, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(export_data)
+            self.status_var.set(f"CSV出力完了: {filename} ({len(export_data)}件)")
+            messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
 
-    def export_by_project(self, project):
-        """プロジェクト別CSV出力"""
-        columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
-                   "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
-        export_data = []
-        for item in self.tree.get_children():
-            values = self.tree.item(item)["values"]
-            if values[1] == project:
-                export_data.append(dict(zip(columns, values)))
+    def export_by_project(self, project, format_type="csv"):
+        """プロジェクト別出力"""
+        export_data = [d for d in self.data_list if d.get("プロジェクト") == project]
 
         if not export_data:
             messagebox.showinfo("情報", f"{project}のデータがありません")
             return
 
         safe_name = project.replace("/", "_").replace("\\", "_")
-        filename = os.path.join(self.export_dir, f"keihi_{safe_name}.csv")
-        with open(filename, "w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(export_data)
+        base_filename = f"keihi_{safe_name}"
 
-        self.status_var.set(f"出力完了: {filename} ({len(export_data)}件)")
-        messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
+        if format_type == "pdf":
+            filename = os.path.join(self.export_dir, f"{base_filename}.pdf")
+            if self.generate_pdf(filename, export_data, f"経費一覧（{project}）"):
+                self.status_var.set(f"PDF出力完了: {filename} ({len(export_data)}件)")
+                messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
+        else:
+            filename = os.path.join(self.export_dir, f"{base_filename}.csv")
+            columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
+                       "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
+            with open(filename, "w", newline="", encoding="utf-8-sig") as f:
+                writer = csv.DictWriter(f, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(export_data)
+            self.status_var.set(f"CSV出力完了: {filename} ({len(export_data)}件)")
+            messagebox.showinfo("出力完了", f"{filename}\n{len(export_data)}件出力しました")
 
     def export_all_csv(self):
         """全データをCSV出力"""
+        if not self.data_list:
+            messagebox.showinfo("情報", "出力するデータがありません")
+            return
+
         filepath = filedialog.asksaveasfilename(
             defaultextension=".csv",
             filetypes=[("CSV files", "*.csv")],
@@ -777,18 +912,14 @@ class KeihiApp:
 
         columns = ("日付", "プロジェクト", "使用者", "勘定科目", "種別", "内容",
                    "税抜金額", "消費税区分", "消費税額", "税込金額", "インボイス区分", "インボイス番号")
-        data_list = []
-        for item in self.tree.get_children():
-            values = self.tree.item(item)["values"]
-            data_list.append(dict(zip(columns, values)))
 
         with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(f, fieldnames=columns)
             writer.writeheader()
-            writer.writerows(data_list)
+            writer.writerows(self.data_list)
 
-        self.status_var.set(f"全データ出力完了: {len(data_list)}件")
-        messagebox.showinfo("出力完了", f"{filepath}\n{len(data_list)}件出力しました")
+        self.status_var.set(f"CSV出力完了: {len(self.data_list)}件")
+        messagebox.showinfo("出力完了", f"{filepath}\n{len(self.data_list)}件出力しました")
 
     def import_csv(self):
         """CSVインポート"""
@@ -803,15 +934,13 @@ class KeihiApp:
                 reader = csv.DictReader(f)
                 count = 0
                 for row in reader:
-                    self.tree.insert("", tk.END, values=tuple(row.values()))
+                    self.data_list.append(row)
                     count += 1
             self.save_all_data()
             self.update_summary()
             self.status_var.set(f"インポート完了: {count}件")
         except Exception as e:
             messagebox.showerror("エラー", f"インポートエラー: {e}")
-
-    # ========== ヘルプ機能 ==========
 
     def show_help(self):
         """ヘルプ表示"""
@@ -821,36 +950,31 @@ class KeihiApp:
    - 日付、プロジェクト、使用者を入力
    - 勘定科目・種別を選択
    - 金額を入力（税抜）
-   - 消費税区分を選択（10%/8%/非課税/不課税）
-   - インボイス情報を入力（任意）
+   - 消費税区分を選択
+   - インボイス番号は13桁のみ入力（Tは自動付与）
    - 「登録」ボタンで保存
 
-2. データ管理
-   - 一覧から行を選択して削除可能
-   - 編集メニューから全リセット可能
+2. データ確認
+   - 「登録データ一覧」ボタンで別ウィンドウ表示
 
-3. CSV出力
+3. 出力
+   - CSV/PDF形式で出力可能
    - 月別/プロジェクト別で出力可能
-   - ファイルメニューから全データ出力可能
-
-4. 消費税区分
-   - 10%: 標準税率（令和元年10月〜）
-   - 8%: 軽減税率（飲食料品等）
-   - 非課税: 土地・有価証券等
-   - 不課税: 給与・寄付金等
 """
         messagebox.showinfo("使い方", help_text)
 
     def show_about(self):
         """バージョン情報表示"""
+        pdf_status = "利用可能" if PDF_AVAILABLE else "要インストール (pip install reportlab)"
         messagebox.showinfo("バージョン情報",
-                            "経費計上アプリ v2.0\n\n"
-                            "機能:\n"
-                            "- 消費税区分選択（10%/8%/非課税/不課税）\n"
-                            "- インボイス番号管理\n"
-                            "- 勘定科目選択\n"
-                            "- CSV出力（月別/プロジェクト別）\n\n"
-                            "(C) 2024")
+                            f"経費計上アプリ v2.2\n\n"
+                            f"機能:\n"
+                            f"- 消費税区分選択（10%/8%/非課税/不課税）\n"
+                            f"- インボイス番号管理（T自動付与）\n"
+                            f"- 勘定科目選択\n"
+                            f"- CSV/PDF出力\n\n"
+                            f"PDF出力: {pdf_status}\n\n"
+                            f"(C) 2024")
 
 
 def main():
