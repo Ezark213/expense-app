@@ -58,6 +58,35 @@ pip install reportlab  # PDF出力機能を使用する場合
 python main.py
 ```
 
+## exe化（配布用）
+
+PyInstallerを使用して、Pythonなしで動作する実行ファイルを作成できます。
+
+```bash
+# PyInstallerをインストール
+pip install pyinstaller
+
+# ビルド実行
+pyinstaller expense_app.spec
+```
+
+ビルド完了後、`dist/経費計上アプリ/` フォルダに実行ファイルが生成されます。
+
+### 配布方法
+
+`dist/経費計上アプリ/` フォルダをZIP圧縮して配布してください。
+ユーザーは解凍後、`経費計上アプリ.exe` をダブルクリックで起動できます。
+
+### ビルド成果物
+
+```
+dist/経費計上アプリ/
+├── 経費計上アプリ.exe  # メイン実行ファイル
+├── _internal/          # 依存ライブラリ
+├── data/               # データ保存（自動作成）
+└── exports/            # 出力ファイル（自動作成）
+```
+
 ## フォルダ構成
 
 ```
@@ -65,6 +94,8 @@ expense-app/
 ├── main.py              # メインアプリケーション
 ├── tax_calculator.py    # 消費税計算モジュール
 ├── data_migrator.py     # データ移行モジュール
+├── expense_app.spec     # PyInstaller設定ファイル
+├── icon.ico             # アプリアイコン
 ├── data/                # データ保存用
 │   ├── keihi_log.csv    # 経費データ
 │   ├── backup/          # バックアップ
