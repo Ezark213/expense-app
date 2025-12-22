@@ -21,8 +21,8 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[
-        ('icon.ico', '.'),
-        ('icon.png', '.'),
+        ('assets/icon.ico', 'assets'),
+        ('assets/icon.png', 'assets'),
         ('tax_calculator.py', '.'),
         ('data_migrator.py', '.'),
     ] + reportlab_datas,
@@ -90,7 +90,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='icon.ico',
+    icon='assets/icon.ico',
 )
 
 coll = COLLECT(

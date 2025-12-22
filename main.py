@@ -74,7 +74,7 @@ class KeihiApp:
         self.root.minsize(600, 680)
 
         # アプリアイコンを設定
-        icon_path = get_resource_path("icon.ico")
+        icon_path = get_resource_path("assets/icon.ico")
         if os.path.exists(icon_path):
             try:
                 self.root.iconbitmap(icon_path)

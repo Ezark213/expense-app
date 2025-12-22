@@ -95,7 +95,9 @@ expense-app/
 ├── tax_calculator.py    # 消費税計算モジュール
 ├── data_migrator.py     # データ移行モジュール
 ├── expense_app.spec     # PyInstaller設定ファイル
-├── icon.ico             # アプリアイコン
+├── assets/              # アイコン等のリソース
+│   ├── icon.ico         # アプリアイコン（exe用）
+│   └── icon.png         # アプリアイコン（ドキュメント用）
 ├── data/                # データ保存用
 │   ├── keihi_log.csv    # 経費データ
 │   ├── backup/          # バックアップ
