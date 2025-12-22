@@ -57,6 +57,14 @@ class KeihiApp:
         self.root.geometry("620x720")
         self.root.minsize(600, 680)
 
+        # アプリアイコンを設定
+        icon_path = os.path.join(os.path.dirname(__file__), "icon.ico")
+        if os.path.exists(icon_path):
+            try:
+                self.root.iconbitmap(icon_path)
+            except Exception:
+                pass  # アイコン設定失敗は無視
+
         # カラースキーム
         self.colors = {
             'primary': '#4F46E5',
