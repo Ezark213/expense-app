@@ -1148,7 +1148,8 @@ class KeihiApp:
             return False
 
         try:
-            doc = SimpleDocTemplate(filepath, pagesize=A4,
+            # 横向き（landscape）で出力して税区分が全て表示されるようにする
+            doc = SimpleDocTemplate(filepath, pagesize=landscape(A4),
                                     leftMargin=15*mm, rightMargin=15*mm,
                                     topMargin=15*mm, bottomMargin=15*mm)
             elements = []
@@ -1218,7 +1219,8 @@ class KeihiApp:
                                f"{grand_total_tax:,}", f"{grand_total_incl:,}", str(grand_total_count)])
 
             # 6列：勘定科目、税区分、税抜金額、消費税額、税込金額、件数
-            col_widths = [35*mm, 55*mm, 30*mm, 28*mm, 30*mm, 18*mm]
+            # 税区分が長いため幅を広げる
+            col_widths = [32*mm, 85*mm, 28*mm, 26*mm, 28*mm, 16*mm]
             table = Table(table_data, colWidths=col_widths)
 
             table.setStyle(TableStyle([
