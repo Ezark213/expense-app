@@ -283,25 +283,17 @@ class KeihiApp:
 
         row = 0
 
-        # 日付 & 使用者
+        # 日付 & 勘定科目
         ttk.Label(grid_frame, text="日付:", style='TLabel').grid(row=row, column=0, sticky=tk.W, pady=5)
         self.date_var = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
         self.date_entry = ttk.Entry(grid_frame, textvariable=self.date_var, width=15)
         self.date_entry.grid(row=row, column=1, sticky=tk.W, padx=(0, 20), pady=5)
 
-        ttk.Label(grid_frame, text="使用者:", style='TLabel').grid(row=row, column=2, sticky=tk.W, pady=5)
-        self.user_var = tk.StringVar()
-        self.user_entry = ttk.Entry(grid_frame, textvariable=self.user_var, width=15)
-        self.user_entry.grid(row=row, column=3, sticky=tk.W, pady=5)
-
-        row += 1
-
-        # 勘定科目
-        ttk.Label(grid_frame, text="勘定科目:", style='TLabel').grid(row=row, column=0, sticky=tk.W, pady=5)
+        ttk.Label(grid_frame, text="勘定科目:", style='TLabel').grid(row=row, column=2, sticky=tk.W, pady=5)
         self.account_var = tk.StringVar()
         self.account_combo = ttk.Combobox(grid_frame, textvariable=self.account_var,
                                           values=self.account_items, width=15, state="readonly")
-        self.account_combo.grid(row=row, column=1, sticky=tk.W, padx=(0, 20), pady=5)
+        self.account_combo.grid(row=row, column=3, sticky=tk.W, pady=5)
         self.account_combo.current(0)
 
         row += 1
@@ -587,7 +579,7 @@ class KeihiApp:
                    command=self.export_all_csv).pack(side=tk.RIGHT, padx=(0, 10))
 
         # データテーブル（新フォーマット対応）
-        columns = ("日付", "使用者", "勘定科目", "内容",
+        columns = ("日付", "勘定科目", "内容",
                    "金額(税込)", "税区分", "消費税額", "税抜金額", "番号", "合計", "添付")
 
         tree_container = ttk.Frame(list_window)
@@ -595,7 +587,7 @@ class KeihiApp:
 
         tree = ttk.Treeview(tree_container, columns=columns, show="headings", height=18)
 
-        col_widths = [90, 70, 90, 150, 90, 180, 80, 80, 120, 40, 50]
+        col_widths = [90, 90, 180, 90, 180, 80, 80, 120, 40, 50]
         for col, width in zip(columns, col_widths):
             tree.heading(col, text=col)
             tree.column(col, width=width, anchor=tk.CENTER if col != "内容" else tk.W)
@@ -628,7 +620,6 @@ class KeihiApp:
 
                 values = (
                     d.get("日付", ""),
-                    d.get("使用者", ""),
                     d.get("勘定科目", ""),
                     d.get("内容", ""),
                     total_amount,
@@ -658,7 +649,6 @@ class KeihiApp:
 
         # フォームに値をセット
         self.date_var.set(data.get("日付", ""))
-        self.user_var.set(data.get("使用者", ""))
         self.account_var.set(data.get("勘定科目", ""))
         self.content_var.set(data.get("内容", ""))
 
@@ -769,9 +759,6 @@ class KeihiApp:
 
     def register_expense(self):
         """経費を登録または更新"""
-        if not self.user_var.get().strip():
-            messagebox.showwarning("入力エラー", "使用者を入力してください")
-            return
         if not self.content_var.get().strip():
             messagebox.showwarning("入力エラー", "内容を入力してください")
             return
@@ -840,10 +827,9 @@ class KeihiApp:
         # 合計入力かどうか
         is_aggregate = "○" if self.is_aggregate_var.get() else ""
 
-        # 新フォーマットでデータ作成
+        # 新フォーマットでデータ作成（使用者は出力時に入力）
         data = {
             "日付": self.date_var.get(),
-            "使用者": self.user_var.get(),
             "勘定科目": self.account_var.get(),
             "内容": self.content_var.get(),
             "金額(税込)": total_amount,
@@ -1141,7 +1127,7 @@ class KeihiApp:
 
     # ========== PDF出力機能 ==========
 
-    def generate_pdf(self, filepath, data_list, title="経費仕訳一覧"):
+    def generate_pdf(self, filepath, data_list, title="経費仕訳一覧", user_name=""):
         """仕訳形式のPDFを生成"""
         if not PDF_AVAILABLE:
             messagebox.showerror("エラー", "PDF出力にはreportlabが必要です。\n\npip install reportlab")
@@ -1253,6 +1239,92 @@ class KeihiApp:
             messagebox.showerror("エラー", f"PDF生成エラー: {e}")
             return False
 
+    def show_export_dialog(self, export_type="pdf"):
+        """出力設定ダイアログを表示"""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("出力設定")
+        dialog.geometry("400x250")
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        # 結果を格納
+        result = {"confirmed": False, "user_name": "", "month": "", "filename": ""}
+
+        # 現在の月をデフォルトに
+        current_month = datetime.now().month
+
+        frame = ttk.Frame(dialog, padding=20)
+        frame.pack(fill=tk.BOTH, expand=True)
+
+        # 使用者（氏名）
+        ttk.Label(frame, text="使用者（氏名）:", style='TLabel').grid(row=0, column=0, sticky=tk.W, pady=8)
+        user_var = tk.StringVar()
+        user_entry = ttk.Entry(frame, textvariable=user_var, width=25)
+        user_entry.grid(row=0, column=1, sticky=tk.W, pady=8)
+
+        # 対象月
+        ttk.Label(frame, text="対象月:", style='TLabel').grid(row=1, column=0, sticky=tk.W, pady=8)
+        month_var = tk.StringVar(value=str(current_month))
+        month_combo = ttk.Combobox(frame, textvariable=month_var,
+                                   values=[str(i) for i in range(1, 13)], width=5, state="readonly")
+        month_combo.grid(row=1, column=1, sticky=tk.W, pady=8)
+        ttk.Label(frame, text="月", style='TLabel').grid(row=1, column=2, sticky=tk.W, padx=(5, 0), pady=8)
+
+        # ファイル名
+        ttk.Label(frame, text="ファイル名:", style='TLabel').grid(row=2, column=0, sticky=tk.W, pady=8)
+        ext = ".pdf" if export_type == "pdf" else ".csv"
+        default_filename = f"経費申請_{datetime.now().strftime('%Y%m%d')}"
+        filename_var = tk.StringVar(value=default_filename)
+        filename_entry = ttk.Entry(frame, textvariable=filename_var, width=25)
+        filename_entry.grid(row=2, column=1, sticky=tk.W, pady=8)
+        ttk.Label(frame, text=ext, style='TLabel').grid(row=2, column=2, sticky=tk.W, pady=8)
+
+        # ファイル名を自動更新
+        def update_filename(*args):
+            name = user_var.get().strip()
+            month = month_var.get()
+            if name and month:
+                filename_var.set(f"{name}_{month}月_経費申請")
+            elif name:
+                filename_var.set(f"{name}_経費申請")
+            elif month:
+                filename_var.set(f"{month}月_経費申請")
+
+        user_var.trace_add("write", update_filename)
+        month_var.trace_add("write", update_filename)
+
+        def on_ok():
+            if not user_var.get().strip():
+                messagebox.showwarning("入力エラー", "使用者（氏名）を入力してください", parent=dialog)
+                return
+            result["confirmed"] = True
+            result["user_name"] = user_var.get().strip()
+            result["month"] = month_var.get()
+            result["filename"] = filename_var.get().strip()
+            dialog.destroy()
+
+        def on_cancel():
+            dialog.destroy()
+
+        # ボタン
+        btn_frame = ttk.Frame(frame)
+        btn_frame.grid(row=3, column=0, columnspan=3, pady=20)
+
+        ttk.Button(btn_frame, text="出力", command=on_ok, style='Primary.TButton').pack(side=tk.RIGHT, padx=5)
+        ttk.Button(btn_frame, text="キャンセル", command=on_cancel).pack(side=tk.RIGHT, padx=5)
+
+        # フォーカスを設定
+        user_entry.focus_set()
+
+        # ダイアログを中央に配置
+        dialog.update_idletasks()
+        x = self.root.winfo_x() + (self.root.winfo_width() - dialog.winfo_width()) // 2
+        y = self.root.winfo_y() + (self.root.winfo_height() - dialog.winfo_height()) // 2
+        dialog.geometry(f"+{x}+{y}")
+
+        dialog.wait_window()
+        return result
+
     def export_all_pdf(self):
         """全データをPDF出力"""
         if not self.data_list:
@@ -1263,16 +1335,28 @@ class KeihiApp:
             messagebox.showerror("エラー", "PDF出力にはreportlabが必要です。\n\npip install reportlab")
             return
 
+        # 出力設定ダイアログを表示
+        settings = self.show_export_dialog("pdf")
+        if not settings["confirmed"]:
+            return
+
+        user_name = settings["user_name"]
+        month = settings["month"]
+        filename = settings["filename"]
+
+        # タイトルを「氏名 ●月経費申請」形式に
+        title = f"{user_name} {month}月経費申請"
+
         filepath = filedialog.asksaveasfilename(
             defaultextension=".pdf",
             filetypes=[("PDF files", "*.pdf")],
-            initialfile=f"keihi_{datetime.now().strftime('%Y%m%d')}.pdf"
+            initialfile=f"{filename}.pdf"
         )
         if not filepath:
             return
 
         try:
-            if self.generate_pdf(filepath, self.data_list, "経費仕訳一覧"):
+            if self.generate_pdf(filepath, self.data_list, title, user_name):
                 self.status_var.set(f"PDF出力完了: {len(self.data_list)}件")
                 messagebox.showinfo("出力完了", f"{filepath}\n{len(self.data_list)}件出力しました")
         except Exception as e:
@@ -1284,22 +1368,37 @@ class KeihiApp:
             messagebox.showinfo("情報", "出力するデータがありません")
             return
 
+        # 出力設定ダイアログを表示
+        settings = self.show_export_dialog("csv")
+        if not settings["confirmed"]:
+            return
+
+        user_name = settings["user_name"]
+        filename = settings["filename"]
+
         filepath = filedialog.asksaveasfilename(
             defaultextension=".csv",
             filetypes=[("CSV files", "*.csv")],
-            initialfile=f"keihi_{datetime.now().strftime('%Y%m%d')}.csv"
+            initialfile=f"{filename}.csv"
         )
         if not filepath:
             return
 
         try:
-            # 新フォーマットのカラム
-            columns = data_migrator.NEW_FORMAT_HEADERS
+            # 出力用カラム（使用者を含む）
+            columns = data_migrator.EXPORT_FORMAT_HEADERS
+
+            # データに使用者を追加して出力
+            export_data = []
+            for d in self.data_list:
+                row = dict(d)
+                row["使用者"] = user_name
+                export_data.append(row)
 
             with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
                 writer = csv.DictWriter(f, fieldnames=columns, extrasaction='ignore')
                 writer.writeheader()
-                writer.writerows(self.data_list)
+                writer.writerows(export_data)
 
             self.status_var.set(f"CSV出力完了: {len(self.data_list)}件")
             messagebox.showinfo("出力完了", f"{filepath}\n{len(self.data_list)}件出力しました")
@@ -1330,12 +1429,14 @@ class KeihiApp:
         help_text = """【経費計上アプリ v4.0 の使い方】
 
 1. 経費入力（税込入力方式）
-   - 日付、使用者、勘定科目、内容を入力
+   - 日付、勘定科目、内容を入力
    - 金額（税込）を入力
    - 税区分を8パターンから選択
    - 消費税額・税抜金額は自動計算
    - 領収書画像/PDFを添付可能
    - 「登録」ボタンで保存
+
+※ 使用者（氏名）はPDF/CSV出力時に入力
 
 2. 税区分（8パターン）
    - 10%・適格（インボイス）
