@@ -15,11 +15,27 @@ from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
 import csv
 import os
+import sys
 import shutil
 
 # 新規モジュール
 import tax_calculator
 import data_migrator
+
+
+def get_resource_path(relative_path):
+    """PyInstaller用: リソースファイルのパスを取得"""
+    if hasattr(sys, '_MEIPASS'):
+        return os.path.join(sys._MEIPASS, relative_path)
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
+
+
+def get_app_dir():
+    """アプリケーションの実行ディレクトリを取得（データ保存用）"""
+    if hasattr(sys, '_MEIPASS'):
+        # exe実行時: exeのあるディレクトリ
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
 
 # Windows高DPI対応
 try:
@@ -58,7 +74,7 @@ class KeihiApp:
         self.root.minsize(600, 680)
 
         # アプリアイコンを設定
-        icon_path = os.path.join(os.path.dirname(__file__), "icon.ico")
+        icon_path = get_resource_path("icon.ico")
         if os.path.exists(icon_path):
             try:
                 self.root.iconbitmap(icon_path)
@@ -86,9 +102,10 @@ class KeihiApp:
 
         self.root.configure(bg=self.colors['bg_window'])
 
-        # データ保存先
-        self.data_dir = "data"
-        self.export_dir = "exports"
+        # データ保存先（exe実行時はexeと同じディレクトリ）
+        app_dir = get_app_dir()
+        self.data_dir = os.path.join(app_dir, "data")
+        self.export_dir = os.path.join(app_dir, "exports")
         self.receipt_dir = os.path.join(self.data_dir, "receipts")
         self.csv_file = os.path.join(self.data_dir, "keihi_log.csv")
 
